@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"io"
+	"strconv"
 	"strings"
 	"unicode"
 
@@ -18,12 +19,14 @@ const (
 	Initialised = iota
 	Done
 	ParsingHeaders
+	ParsingBody
 )
 
 type Request struct {
 	RequestLine RequestLine
 	state       RequestState
 	Headers     headers.Headers
+	Body        []byte
 }
 
 func (r *Request) parse(data []byte) (int, error) {
@@ -62,9 +65,28 @@ func (r *Request) parseSingle(data []byte) (int, error) {
 			return 0, err
 		}
 		if done {
-			r.state = Done
+			r.state = ParsingBody
 		}
 		return n, nil
+	case ParsingBody:
+		if lengthS, _ := r.Headers.Get("content-length"); lengthS != "" {
+			r.Body = append(r.Body, data...)
+			length, err := strconv.Atoi(lengthS)
+			if err != nil {
+				return len(r.Body), err
+			}
+			if len(r.Body) > length {
+				return len(r.Body), fmt.Errorf("body longer than content-length")
+			}
+
+			if len(r.Body) == length {
+				r.state = Done
+			}
+			return len(data), nil
+		} else {
+			r.state = Done
+			return 0, nil
+		}
 	case Done:
 		return 0, fmt.Errorf("error: trying to read data in a done state")
 	default:
@@ -88,20 +110,23 @@ func RequestFromReader(reader io.Reader) (*Request, error) {
 			copy(new_buf, buf)
 			buf = new_buf
 		}
-		n, err := reader.Read(buf[readToIndex:])
-		if err == io.EOF {
-			request.state = Done
-			break
-		} else if err != nil {
-			return nil, err
+		n, readErr := reader.Read(buf[readToIndex:])
+		if readErr != nil && readErr != io.EOF {
+			return nil, readErr
 		}
 		readToIndex += n
-		n, err = request.parse(buf[:readToIndex])
+		n, err := request.parse(buf[:readToIndex])
 		if err != nil {
 			return nil, err
 		}
 		copy(buf, buf[n:readToIndex])
 		readToIndex -= n
+		if readErr == io.EOF && request.state != Done {
+			return nil, fmt.Errorf("prematurely ended")
+		} else if readErr == io.EOF && request.state == Done {
+			request.state = Done
+			break
+		}
 	}
 
 	return &request, nil
@@ -132,5 +157,5 @@ func parseRequestLine(request []byte) (RequestLine, int, error) {
 		HttpVersion:   strings.Split(request_line[2], "/")[1],
 		RequestTarget: request_line[1],
 		Method:        request_line[0],
-	}, len(request[:index + 2]), nil
+	}, len(request[:index+2]), nil
 }

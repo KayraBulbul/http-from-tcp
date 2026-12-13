@@ -21,7 +21,7 @@ func (h Headers) Parse(data []byte) (n int, done bool, err error) {
 		return 0, false, nil
 	}
 	if index == 0 {
-		return 0, true, nil
+		return 2, true, nil
 	}
 	parts := strings.SplitN(string(data)[:index], ":", 2)
 	if len(parts) < 2 {
@@ -45,4 +45,12 @@ func (h Headers) Parse(data []byte) (n int, done bool, err error) {
 
 	total := len(data[:index]) + 2 // 2 for the 2 bytes \r, \n
 	return total, false, nil
+}
+
+func (h Headers) Get(key string) (string, error) {
+	if value, ok := h[key]; ok {
+		return value, nil
+	} else {
+		return "", fmt.Errorf("header not in headers list")
+	}
 }
