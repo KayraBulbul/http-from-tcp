@@ -1,21 +1,50 @@
 package request
 
 import (
+	"bytes"
 	"fmt"
 	"io"
 	"strings"
 	"unicode"
+
+	"httpfromtcp/internal/headers"
 )
 
 const bufferSize = 8
 
+type RequestState int
+
+const (
+	Initialised = iota
+	Done
+	ParsingHeaders
+)
+
 type Request struct {
 	RequestLine RequestLine
-	state       int
+	state       RequestState
+	Headers     headers.Headers
 }
 
 func (r *Request) parse(data []byte) (int, error) {
-	if r.state == 0 {
+	totalBytesParsed := 0
+	for r.state != Done {
+		n, err := r.parseSingle(data[totalBytesParsed:])
+		if err != nil {
+			return 0, err
+		}
+		if n == 0 {
+			break
+		}
+		totalBytesParsed += n
+	}
+
+	return totalBytesParsed, nil
+}
+
+func (r *Request) parseSingle(data []byte) (int, error) {
+	switch r.state {
+	case Initialised:
 		request_line, n, err := parseRequestLine(data)
 		if err != nil {
 			return 0, err
@@ -25,11 +54,20 @@ func (r *Request) parse(data []byte) (int, error) {
 		}
 
 		r.RequestLine = request_line
-		r.state = 1
+		r.state = ParsingHeaders
 		return n, nil
-	} else if r.state == 1 {
+	case ParsingHeaders:
+		n, done, err := r.Headers.Parse(data)
+		if err != nil {
+			return 0, err
+		}
+		if done {
+			r.state = Done
+		}
+		return n, nil
+	case Done:
 		return 0, fmt.Errorf("error: trying to read data in a done state")
-	} else {
+	default:
 		return 0, fmt.Errorf("error: unknown state")
 	}
 }
@@ -43,8 +81,8 @@ type RequestLine struct {
 func RequestFromReader(reader io.Reader) (*Request, error) {
 	buf := make([]byte, bufferSize, bufferSize)
 	readToIndex := 0
-	request := Request{state: 0}
-	for request.state != 1 {
+	request := Request{state: Initialised, Headers: headers.NewHeaders()}
+	for request.state != Done {
 		if readToIndex >= len(buf) {
 			new_buf := make([]byte, len(buf)*2, len(buf)*2)
 			copy(new_buf, buf)
@@ -52,7 +90,7 @@ func RequestFromReader(reader io.Reader) (*Request, error) {
 		}
 		n, err := reader.Read(buf[readToIndex:])
 		if err == io.EOF {
-			request.state = 1
+			request.state = Done
 			break
 		} else if err != nil {
 			return nil, err
@@ -70,6 +108,7 @@ func RequestFromReader(reader io.Reader) (*Request, error) {
 }
 
 func parseRequestLine(request []byte) (RequestLine, int, error) {
+	index := bytes.Index(request, []byte("\r\n"))
 	request_split := strings.Split(string(request), "\r\n")
 	if len(request_split) < 2 {
 		return RequestLine{}, 0, nil
@@ -81,17 +120,17 @@ func parseRequestLine(request []byte) (RequestLine, int, error) {
 
 	for _, char := range request_line[0] {
 		if !unicode.IsUpper(char) {
-			return RequestLine{}, len(request), fmt.Errorf("error: method is not fully uppercase")
+			return RequestLine{}, 0, fmt.Errorf("error: method is not fully uppercase")
 		}
 	}
 
 	if request_line[2] != "HTTP/1.1" {
-		return RequestLine{}, len(request), fmt.Errorf("error: unsupported HTTP verison")
+		return RequestLine{}, 0, fmt.Errorf("error: unsupported HTTP verison")
 	}
 
 	return RequestLine{
 		HttpVersion:   strings.Split(request_line[2], "/")[1],
 		RequestTarget: request_line[1],
 		Method:        request_line[0],
-	}, len(request), nil
+	}, len(request[:index + 2]), nil
 }

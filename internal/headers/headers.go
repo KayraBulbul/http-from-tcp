@@ -25,13 +25,13 @@ func (h Headers) Parse(data []byte) (n int, done bool, err error) {
 	}
 	parts := strings.SplitN(string(data)[:index], ":", 2)
 	if len(parts) < 2 {
-		return 0, false, fmt.Errorf("invalid header")
+		return 0, false, nil
 	}
 	if parts[0][0] == ' ' || parts[0][len(parts[0])-1] == ' ' {
-		return 0, false, fmt.Errorf("invalid header")
+		return 0, false, fmt.Errorf("whitespace before or after the header key")
 	}
 	for _, r := range parts[0] {
-		if !unicode.IsLetter(r) {
+		if !unicode.IsLetter(r) && !strings.ContainsRune("!#$%&'*+-.^_`|~", r){
 			return 0, false, fmt.Errorf("invalid character in header")
 		}
 	}
