@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"strings"
+	"unicode"
 )
 
 const CRLF = "\r\n"
@@ -29,8 +30,18 @@ func (h Headers) Parse(data []byte) (n int, done bool, err error) {
 	if parts[0][0] == ' ' || parts[0][len(parts[0])-1] == ' ' {
 		return 0, false, fmt.Errorf("invalid header")
 	}
+	for _, r := range parts[0] {
+		if !unicode.IsLetter(r) {
+			return 0, false, fmt.Errorf("invalid character in header")
+		}
+	}
+	lower := bytes.ToLower([]byte(parts[0]))
 	trimmed := strings.Trim(parts[1], " ")
-	h[parts[0]] = trimmed
+	if _, ok := h[string(lower)]; ok {
+		h[string(lower)] += fmt.Sprintf(",%s", parts[1])
+	} else {
+		h[string(lower)] = trimmed
+	}
 
 	total := len(data[:index]) + 2 // 2 for the 2 bytes \r, \n
 	return total, false, nil

@@ -14,7 +14,7 @@ func TestHeaders(t *testing.T) {
 	n, done, err := headers.Parse(data)
 	require.NoError(t, err)
 	require.NotNil(t, headers)
-	assert.Equal(t, "localhost:42069", headers["Host"])
+	assert.Equal(t, "localhost:42069", headers["host"])
 	assert.Equal(t, 23, n)
 	assert.False(t, done)
 
@@ -24,23 +24,32 @@ func TestHeaders(t *testing.T) {
 	n, done, err = headers.Parse(data)
 	require.NoError(t, err)
 	require.NotNil(t, headers)
-	assert.Equal(t, "localhost:42069", headers["Host"])
+	assert.Equal(t, "localhost:42069", headers["host"])
 	assert.Equal(t, 39, n)
 	assert.False(t, done)
 
 	// Test: Valid 2 headers with existing headers
-	data = []byte("Name: spiz\r\n")
+	data = []byte("NAME: spiz\r\n")
 	n, done, err = headers.Parse(data)
 	require.NoError(t, err)
 	require.NotNil(t, headers)
-	require.Equal(t, "spiz", headers["Name"])
+	require.Equal(t, "spiz", headers["name"])
 	assert.Equal(t, 12, n)
 	assert.False(t, done)
 	data = []byte("Http: fromtcp\r\n\r\n")
 	n, done, err = headers.Parse(data)
 	require.NoError(t, err)
 	assert.Equal(t, 15, n)
-	require.Equal(t, "fromtcp", headers["Http"])
+	require.Equal(t, "fromtcp", headers["http"])
+	assert.False(t, done)
+
+	// Test: Appending header with same key
+	data = []byte("Name: Kayra\r\n\r\n")
+	n, done, err = headers.Parse(data)
+	require.NoError(t, err)
+	require.NotNil(t, headers)
+	require.Equal(t, "spiz, Kayra", headers["name"])
+	assert.Equal(t, 13, n)
 	assert.False(t, done)
 
 	// Test: Valid done
@@ -54,6 +63,14 @@ func TestHeaders(t *testing.T) {
 	// Test: Invalid spacing header
 	headers = NewHeaders()
 	data = []byte("       Host: localhost:42069\r\n\r\n")
+	n, done, err = headers.Parse(data)
+	require.Error(t, err)
+	assert.Equal(t, 0, n)
+	assert.False(t, done)
+
+	// Test: Invalid character in header key
+	headers = NewHeaders()
+	data = []byte("H@st: localhost:42069\r\n\r\n")
 	n, done, err = headers.Parse(data)
 	require.Error(t, err)
 	assert.Equal(t, 0, n)
