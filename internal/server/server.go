@@ -53,9 +53,7 @@ func Serve(port int) (*Server, error) {
 
 	server := &Server{Listener: listener}
 
-	go func() {
-		server.listen()
-	}()
+	go server.listen()
 
 	return server, nil
 }
