@@ -101,12 +101,12 @@ type RequestLine struct {
 }
 
 func RequestFromReader(reader io.Reader) (*Request, error) {
-	buf := make([]byte, bufferSize, bufferSize)
+	buf := make([]byte, bufferSize)
 	readToIndex := 0
 	request := Request{state: Initialised, Headers: headers.NewHeaders()}
 	for request.state != Done {
 		if readToIndex >= len(buf) {
-			new_buf := make([]byte, len(buf)*2, len(buf)*2)
+			new_buf := make([]byte, len(buf)*2)
 			copy(new_buf, buf)
 			buf = new_buf
 		}

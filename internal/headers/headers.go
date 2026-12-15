@@ -31,7 +31,7 @@ func (h Headers) Parse(data []byte) (n int, done bool, err error) {
 		return 0, false, fmt.Errorf("whitespace before or after the header key")
 	}
 	for _, r := range parts[0] {
-		if !unicode.IsLetter(r) && !strings.ContainsRune("!#$%&'*+-.^_`|~", r){
+		if !unicode.IsLetter(r) && !strings.ContainsRune("!#$%&'*+-.^_`|~", r) {
 			return 0, false, fmt.Errorf("invalid character in header")
 		}
 	}
