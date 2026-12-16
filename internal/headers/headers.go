@@ -54,3 +54,11 @@ func (h Headers) Get(key string) (string, error) {
 		return "", fmt.Errorf("header not in headers list")
 	}
 }
+
+func (h Headers) Set(key, value string) error {
+	if _, ok := h[key]; !ok {
+		return fmt.Errorf("header does not exist")
+	}
+	h[key] = value
+	return nil
+}
