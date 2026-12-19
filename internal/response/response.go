@@ -22,6 +22,7 @@ const (
 	WriterStateStatusLine = iota
 	WriterStateHeaders
 	WriterStateBody
+	WriterStateDone
 )
 
 type Writer struct {
@@ -86,6 +87,42 @@ func (w *Writer) WriteBody(p []byte) (int, error) {
 		return 0, err
 	}
 	w.State = WriterStateStatusLine
+	return n, nil
+}
+
+func (w *Writer) WriteChunkedBody(p []byte) (int, error) {
+	if w.State != WriterStateBody {
+		return 0, fmt.Errorf("incorrect writer state: %d", w.State)
+	}
+
+	total := 0
+	length := len(p)
+	hexstring := fmt.Sprintf("%x\r\n", length)
+
+	n, err := w.Conn.Write([]byte(hexstring))
+	total += n
+	if err != nil {
+		return total, err
+	}
+	n, err = w.Conn.Write(p)
+	total += n
+	if err != nil {
+		return total, err
+	}
+	n, err = w.Conn.Write([]byte("\r\n"))
+	total += n
+	if err != nil {
+		return total, err
+	}
+
+	return total, nil
+}
+
+func (w *Writer) WriteChunkedBodyDone() (int, error) {
+	n, err := w.Conn.Write([]byte("0\r\n\r\n"))
+	if err != nil {
+		return 0, err
+	}
 	return n, nil
 }
 

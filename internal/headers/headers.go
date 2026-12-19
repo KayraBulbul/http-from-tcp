@@ -62,3 +62,20 @@ func (h Headers) Set(key, value string) error {
 	h[key] = value
 	return nil
 }
+
+func (h Headers) Remove(key string) error {
+	if _, ok := h[key]; ok {
+		delete(h, key)
+		return nil
+	}
+	return fmt.Errorf("key does not exist")
+}
+
+func (h Headers) Add(key, value string) error {
+	if _, ok := h[key]; !ok {
+		h[key] = value
+		return nil
+	}
+
+	return fmt.Errorf("header already exists")
+}

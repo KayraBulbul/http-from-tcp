@@ -1,9 +1,13 @@
 package main
 
 import (
+	"fmt"
+	"io"
 	"log"
+	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 
 	"httpfromtcp/internal/headers"
@@ -29,6 +33,11 @@ func main() {
 }
 
 func handler(w *response.Writer, req *request.Request) {
+	if strings.HasPrefix(req.RequestLine.RequestTarget, "/httpbin/") {
+		proxyHandler(w, req)
+		return
+	}
+
 	var statusCode response.StatusCode
 	var headers headers.Headers
 	var body []byte
@@ -97,5 +106,67 @@ func handler(w *response.Writer, req *request.Request) {
 	if err != nil {
 		log.Printf("writing body: error: %v", err)
 		return
+	}
+}
+
+func proxyHandler(w *response.Writer, req *request.Request) {
+	buf := make([]byte, 1024)
+	headers := response.GetDefaultHeaders(0)
+	err := headers.Remove("content-length")
+	if err != nil {
+		_ = w.WriteStatusLine(response.StatusCode500)
+		_ = w.WriteHeaders(headers)
+		_, _ = w.WriteBody([]byte("Internal Server Error"))
+		log.Printf("error: %v", err)
+		return
+	}
+	err = headers.Add("transfer-encoding", "chunked")
+	if err != nil {
+		_ = w.WriteStatusLine(response.StatusCode500)
+		_ = w.WriteHeaders(headers)
+		_, _ = w.WriteBody([]byte("Internal Server Error"))
+		log.Printf("error: %v", err)
+		return
+	}
+
+	url := fmt.Sprintf("https://httpbingo.org/%s", strings.TrimPrefix(req.RequestLine.RequestTarget, "/httpbin/"))
+	resp, err := http.Get(url)
+	if err != nil {
+		_ = w.WriteStatusLine(response.StatusCode500)
+		_ = w.WriteHeaders(headers)
+		_, _ = w.WriteBody([]byte("Error getting response"))
+		return
+	}
+	defer resp.Body.Close()
+
+	_ = w.WriteStatusLine(response.StatusCode200)
+	_ = w.WriteHeaders(headers)
+
+	for {
+		n, err := resp.Body.Read(buf)
+
+		fmt.Printf("%d\n", n)
+		if n > 0 {
+			_, err := w.WriteChunkedBody(buf[:n])
+			if err != nil {
+				log.Printf("error: %v", err)
+			}
+		}
+
+		if err != nil {
+			if err == io.EOF {
+				break
+			}
+			_ = w.WriteStatusLine(response.StatusCode500)
+			_ = w.WriteHeaders(headers)
+			_, _ = w.WriteBody([]byte("Internal Server Error"))
+			log.Printf("error: %v", err)
+			return
+		}
+	}
+
+	_, err = w.WriteChunkedBodyDone()
+	if err != nil {
+		log.Printf("error: %v", err)
 	}
 }
