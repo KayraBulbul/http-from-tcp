@@ -39,6 +39,10 @@ func handler(w *response.Writer, req *request.Request) {
 		proxyHandler(w, req)
 		return
 	}
+	if req.RequestLine.RequestTarget == "/video" {
+		videoHandler(w)
+		return
+	}
 
 	var statusCode response.StatusCode
 	var headers headers.Headers
@@ -183,4 +187,39 @@ func proxyHandler(w *response.Writer, req *request.Request) {
 	_ = headers.Add("x-content-sha256", fmt.Sprintf("%x", hash))
 	_ = headers.Add("x-content-length", strconv.Itoa(len(bodyData)))
 	_ = w.WriteTrailers(headers)
+}
+
+func videoHandler(w *response.Writer) {
+	video, err := os.ReadFile("assets/vim.mp4")
+	if err != nil {
+		message := "Internal Server Error"
+		_ = w.WriteStatusLine(response.StatusCode500)
+		_ = w.WriteHeaders(response.GetDefaultHeaders(len(message)))
+		_, _ = w.WriteBody([]byte(message))
+		log.Printf("reading video: error: %v", err)
+		return
+	}
+
+	headers := response.GetDefaultHeaders(len(video))
+	err = headers.Set("content-type", "video/mp4")
+	if err != nil {
+		log.Printf("setting header: error: %v", err)
+		return
+	}
+
+	err = w.WriteStatusLine(response.StatusCode200)
+	if err != nil {
+		log.Printf("writing status line: error: %v", err)
+		return
+	}
+	err = w.WriteHeaders(headers)
+	if err != nil {
+		log.Printf("writing headers: error: %v", err)
+		return
+	}
+	_, err = w.WriteBody(video)
+	if err != nil {
+		log.Printf("writing body: error: %v", err)
+		return
+	}
 }
