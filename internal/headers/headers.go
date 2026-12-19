@@ -79,3 +79,9 @@ func (h Headers) Add(key, value string) error {
 
 	return fmt.Errorf("header already exists")
 }
+
+func (h Headers) Clear() {
+	for key := range h {
+		delete(h, key)
+	}
+}

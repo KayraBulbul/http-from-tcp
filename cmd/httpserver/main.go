@@ -1,12 +1,14 @@
 package main
 
 import (
+	"crypto/sha256"
 	"fmt"
 	"io"
 	"log"
 	"net/http"
 	"os"
 	"os/signal"
+	"strconv"
 	"strings"
 	"syscall"
 
@@ -129,6 +131,10 @@ func proxyHandler(w *response.Writer, req *request.Request) {
 		return
 	}
 
+	if strings.HasPrefix(req.RequestLine.RequestTarget, "/httpbin/range/") {
+		_ = headers.Add("trailer", "X-Content-SHA256, X-Content-Length")
+	}
+
 	url := fmt.Sprintf("https://httpbingo.org/%s", strings.TrimPrefix(req.RequestLine.RequestTarget, "/httpbin/"))
 	resp, err := http.Get(url)
 	if err != nil {
@@ -142,15 +148,17 @@ func proxyHandler(w *response.Writer, req *request.Request) {
 	_ = w.WriteStatusLine(response.StatusCode200)
 	_ = w.WriteHeaders(headers)
 
+	var bodyData []byte
 	for {
 		n, err := resp.Body.Read(buf)
-
 		fmt.Printf("%d\n", n)
+
 		if n > 0 {
 			_, err := w.WriteChunkedBody(buf[:n])
 			if err != nil {
 				log.Printf("error: %v", err)
 			}
+			bodyData = append(bodyData, buf[:n]...)
 		}
 
 		if err != nil {
@@ -169,4 +177,10 @@ func proxyHandler(w *response.Writer, req *request.Request) {
 	if err != nil {
 		log.Printf("error: %v", err)
 	}
+	hash := sha256.Sum256(bodyData)
+
+	headers.Clear()
+	_ = headers.Add("x-content-sha256", fmt.Sprintf("%x", hash))
+	_ = headers.Add("x-content-length", strconv.Itoa(len(bodyData)))
+	_ = w.WriteTrailers(headers)
 }

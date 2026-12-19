@@ -22,6 +22,7 @@ const (
 	WriterStateStatusLine = iota
 	WriterStateHeaders
 	WriterStateBody
+	WriterStateTrailer
 	WriterStateDone
 )
 
@@ -86,7 +87,7 @@ func (w *Writer) WriteBody(p []byte) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	w.State = WriterStateStatusLine
+	w.State = WriterStateDone
 	return n, nil
 }
 
@@ -119,11 +120,32 @@ func (w *Writer) WriteChunkedBody(p []byte) (int, error) {
 }
 
 func (w *Writer) WriteChunkedBodyDone() (int, error) {
-	n, err := w.Conn.Write([]byte("0\r\n\r\n"))
+	n, err := w.Conn.Write([]byte("0\r\n"))
 	if err != nil {
 		return 0, err
 	}
+	w.State = WriterStateTrailer
 	return n, nil
+}
+
+func (w *Writer) WriteTrailers(headers headers.Headers) error {
+	if w.State != WriterStateTrailer {
+		return fmt.Errorf("incorrect state: %d", w.State)
+	}
+
+	for key, value := range headers {
+		string := fmt.Sprintf("%s: %s\r\n", key, value)
+		_, err := w.Conn.Write([]byte(string))
+		if err != nil {
+			return err
+		}
+	}
+	_, err := w.Conn.Write([]byte("\r\n"))
+	if err != nil {
+		return err
+	}
+	w.State = WriterStateDone
+	return nil
 }
 
 func WriteStatusLine(w io.Writer, statusCode StatusCode) error {
